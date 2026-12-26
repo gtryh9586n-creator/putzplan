@@ -58,7 +58,7 @@ DTSTAMP:20270113T000000Z
 DTSTART;VALUE=DATE:20270113
 DTEND;VALUE=DATE:20270114
 SUMMARY:Saugen\, Boden wischen\, Dusche putzen\, Handtücher wechseln\, B
- adezimmer putzen
+ adezimmer putzen\, Sofa absaugen
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -166,7 +166,7 @@ DTSTAMP:20270310T000000Z
 DTSTART;VALUE=DATE:20270310
 DTEND;VALUE=DATE:20270311
 SUMMARY:Saugen\, Boden wischen\, Dusche putzen\, Handtücher wechseln\, B
- adezimmer putzen
+ adezimmer putzen\, Sofa absaugen
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -282,7 +282,7 @@ DTSTAMP:20270505T000000Z
 DTSTART;VALUE=DATE:20270505
 DTEND;VALUE=DATE:20270506
 SUMMARY:Saugen\, Boden wischen\, Dusche putzen\, Handtücher wechseln\, B
- adezimmer putzen
+ adezimmer putzen\, Sofa absaugen
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
