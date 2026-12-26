@@ -308,34 +308,36 @@ function say(text,undo){
   $('#tmsg').textContent=text;$('#undo').hidden=!undo;undoTask=undo||null;
   $('#toast').style.display='flex';clearTimeout(tt);tt=setTimeout(()=>$('#toast').style.display='none',6000);
 }
-$('#undo').onclick=()=>{if(undoTask)commit(['task',undoTask.id,undoTask]);$('#toast').style.display='none'};
+$('#undo').onclick=()=>{if(undoTask)commit(...undoTask.map(t=>['task',t.id,t]));$('#toast').style.display='none'};
 const list=()=>Object.values(db.tasks).sort((a,b)=>a.due.localeCompare(b.due)||a.room.localeCompare(b.room));
-function card(t){
-  const late=diff(today(),t.due),r=room(t.room);
+const group=ts=>Object.values(ts.reduce((g,t)=>((g[t.name+'|'+t.due+'|'+t.every]??=[]).push(t),g),{}));
+const roomNames=ts=>ts.map(t=>esc(room(t.room)?.name)).join(', ');
+function card(ts){
+  const t=ts[0],ids=ts.map(x=>x.id).join(),late=diff(today(),t.due);
   const when=late>0?late+(late===1?' Tag':' Tage')+' überfällig':late===0?'Heute':nice(t.due);
-  return '<div class="card'+(late>0?' late':'')+'"><button class="check" data-done="'+t.id+'" aria-label="'+esc(t.name)+' erledigt">'+icon('M5 12l5 5 9-10')+'</button>'+
-  '<div class="grow"><b>'+esc(t.name)+'</b><div class="sub">'+esc(r?.name)+' · '+when+(t.due!==t.plan?' (verschoben)':'')+'</div>'+
-  '<div class="acts"><button data-move="'+t.id+'">Verschieben</button><button data-edit="'+t.id+'">Ändern</button></div></div></div>';
+  return '<div class="card'+(late>0?' late':'')+'"><button class="check" data-done="'+ids+'" aria-label="'+esc(t.name)+' erledigt">'+icon('M5 12l5 5 9-10')+'</button>'+
+  '<div class="grow"><b>'+esc(t.name)+'</b><div class="sub">'+roomNames(ts)+'</div><div class="sub">'+when+(t.due!==t.plan?' (verschoben)':'')+'</div>'+
+  '<div class="acts"><button data-move="'+ids+'">Verschieben</button><button data-edit="'+ids+'">Ändern</button></div></div></div>';
 }
 const head=text=>'<h2>'+text+'</h2>';
 const views={
 heute(){
-  const d=today(),all=list().filter(t=>!resting(t)),water=gardenCards(true),late=all.filter(t=>t.due<d),now=all.filter(t=>t.due===d),soon=all.filter(t=>t.due>d&&diff(t.due,d)<=7),n=late.length+now.length+(water.match(/data-water/g)||[]).length;
+  const d=today(),all=list().filter(t=>!resting(t)),water=gardenCards(true),late=all.filter(t=>t.due<d),now=all.filter(t=>t.due===d),soon=all.filter(t=>t.due>d&&diff(t.due,d)<=7),n=group(late).length+group(now).length+(water.match(/data-water/g)||[]).length;
   if(!list().length)return '<div class="card hero"><b>Los gehts</b>Wähle aus, was du regelmäßig machst.</div><button class="main wide" id="setup">Plan einrichten</button>';
   return '<div class="card hero"><b>'+n+'</b>'+(n?(n===1?'Aufgabe ist jetzt dran':'Aufgaben sind jetzt dran'):'Alles erledigt für heute')+'</div>'+
-  (water?head('Garten')+water:'')+(late.length?head('Noch nicht abgehakt')+late.map(card).join(''):'')+(now.length?head('Heute')+now.map(card).join(''):'')+
-  (soon.length?head('Nächste 7 Tage')+soon.map(card).join(''):'');
+  (water?head('Garten')+water:'')+(late.length?head('Noch nicht abgehakt')+group(late).map(card).join(''):'')+(now.length?head('Heute')+group(now).map(card).join(''):'')+
+  (soon.length?head('Nächste 7 Tage')+group(soon).map(card).join(''):'');
 },
 plan(){
   const days={};for(const o of occurrences(56))(days[o.date]??=[]).push(o.t);
   return Object.keys(days).sort().map(d=>{
     const movable=days[d].some(t=>t.due===d);
-    return head(nice(d))+'<div class="card"><div class="grow">'+days[d].map(t=>esc(t.name)+' <span class="sub">'+esc(room(t.room)?.name)+'</span>').join('<br>')+'</div>'+(movable?'<button data-day="'+d+'">Verschieben</button>':'')+'</div>'}).join('')||'<div class="card">Noch nichts geplant.</div>';
+    return head(nice(d))+'<div class="card"><div class="grow">'+group(days[d]).map(g=>esc(g[0].name)+' <span class="sub">'+roomNames(g)+'</span>').join('<br>')+'</div>'+(movable?'<button data-day="'+d+'">Verschieben</button>':'')+'</div>'}).join('')||'<div class="card">Noch nichts geplant.</div>';
 },
 aufgaben(){
   const by={};for(const t of list())(by[t.name]??=[]).push(t);
-  return '<button class="main wide" id="addact">Neue Aktivität</button>'+(Object.keys(by).sort((a,b)=>a.localeCompare(b,'de')).map(n=>head(esc(n))+by[n].map(t=>
-    '<div class="card">'+ri(room(t.room))+'<div class="grow"><b>'+esc(room(t.room)?.name)+'</b><div class="sub">'+ivText(t.every)+' · '+WD[t.wd]+' · nächstes Mal '+nice(t.due)+'</div></div><button data-edit="'+t.id+'">Ändern</button></div>').join('')).join('')||'<div class="card">Noch keine Aktivitäten.</div>');
+  return '<button class="main wide" id="addact">Neue Aktivität</button>'+(Object.keys(by).sort((a,b)=>a.localeCompare(b,'de')).map(n=>head(esc(n))+group(by[n]).map(g=>
+    '<div class="card"><div class="grow"><b>'+roomNames(g)+'</b><div class="sub">'+ivText(g[0].every)+' · '+WD[g[0].wd]+' · nächstes Mal '+nice(g[0].due)+'</div></div><button data-edit="'+g.map(t=>t.id).join()+'">Ändern</button></div>').join('')).join('')||'<div class="card">Noch keine Aktivitäten.</div>');
 },
 raeume(){
   const r=open&&room(open);
@@ -345,7 +347,7 @@ raeume(){
   const garden=r.id==='garten'?gardenSettings()+(inSeason()?'':'<p class="sub">Winterpause: Gartenaufgaben ruhen bis zum Frühjahr.</p>'):'';
   const ts=list().filter(t=>t.room===r.id),have=new Set(ts.map(t=>t.name));
   const open_=sugs(r.id).filter(s=>!have.has(s[1])&&!db.off.includes(r.id+':'+s[0])),gone=sugs(r.id).filter(s=>db.off.includes(r.id+':'+s[0]));
-  return '<div class="row"><button data-back>Alle Räume</button><button data-roomedit="'+r.id+'">Raum ändern</button></div>'+head(ri(r)+esc(r.name))+garden+(r.id==='garten'&&!inSeason()?ts.map(t=>'<div class="card"><div class="grow"><b>'+esc(t.name)+'</b><div class="sub">'+ivText(t.every)+' · ruht</div></div><button data-edit="'+t.id+'">Ändern</button></div>').join(''):ts.map(card).join(''))+
+  return '<div class="row"><button data-back>Alle Räume</button><button data-roomedit="'+r.id+'">Raum ändern</button></div>'+head(ri(r)+esc(r.name))+garden+(r.id==='garten'&&!inSeason()?ts.map(t=>'<div class="card"><div class="grow"><b>'+esc(t.name)+'</b><div class="sub">'+ivText(t.every)+' · ruht</div></div><button data-edit="'+t.id+'">Ändern</button></div>').join(''):group(ts).map(card).join(''))+
   '<button class="main wide" data-new="'+r.id+'">Eigene Aufgabe</button>'+
   (open_.length?head('Vorschläge')+open_.map(s=>'<div class="card"><div class="grow"><b>'+s[1]+'</b><div class="sub">Empfohlen: '+ivText(s[2])+'</div><div class="acts"><button data-sug="'+s[0]+'">Hinzufügen</button><button data-off="'+r.id+':'+s[0]+'">Brauche ich nicht</button></div></div></div>').join(''):'')+
   (gone.length?head('Ausgeblendet')+'<div class="chips">'+gone.map(s=>'<button data-on="'+r.id+':'+s[0]+'">'+s[1]+' zurückholen</button>').join('')+'</div>':'');
@@ -431,20 +433,23 @@ function moveDialog(ids){
   const ts=ids.map(i=>db.tasks[i]);
   // bei mehreren Aufgaben nur Tage, die für alle erlaubt sind
   const days=ts.map(moveRange).reduce((a,b)=>a.filter(d=>b.includes(d))).filter(d=>ts.some(t=>t.due!==d));
-  dialog('<h2 style="margin:0">'+(ts.length>1?'Ganzen Tag verschieben':esc(ts[0].name))+'</h2><p class="sub">Geplant: '+nice(ts[0].due)+'</p>'+
+  dialog('<h2 style="margin:0">'+(ts.some(t=>t.name!==ts[0].name)?'Ganzen Tag verschieben':esc(ts[0].name))+'</h2><p class="sub">Geplant: '+nice(ts[0].due)+'</p>'+
     (days.length?'<div class="chips">'+days.map(d=>chip('to',d,nice(d))).join('')+'</div>':'<p>Weiter lässt sich das nicht verschieben. Jetzt ist es dran.</p>')).dataset.ids=ids.join();
 }
-function editDialog(id){
-  const t=db.tasks[id];
+function editDialog(ids){
+  const ts=ids.split(',').map(i=>db.tasks[i]),t=ts[0],sel=new Set(ts.map(x=>x.room));
   dialog('<form id="f"><h2 style="margin:0">Aufgabe ändern</h2><label>Name<input id="n" required maxlength="60" value="'+esc(t.name)+'"></label>'+
-  '<label>Raum<select id="r">'+db.rooms.map(r=>'<option value="'+r.id+'"'+(r.id===t.room?' selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select></label>'+
+  '<label>Räume</label><div class="chips">'+db.rooms.map(r=>chip('er',r.id,esc(r.name),sel.has(r.id))).join('')+'</div>'+
   '<label>Wie oft<select id="e">'+IV.map(i=>'<option value="'+i[0]+'"'+(i[0]===t.every?' selected':'')+'>'+i[1]+'</option>').join('')+'</select></label>'+
   '<label>Fester Tag<select id="w">'+ORDER.map(w=>'<option value="'+w+'"'+(t.wd===w?' selected':'')+'>'+WD[w]+'</option>').join('')+'</select></label>'+
-  '<button class="main wide">Speichern</button><button type="button" class="wide" data-del="'+id+'">Aufgabe löschen</button></form>');
-  $('#f').onsubmit=e=>{e.preventDefault();const n=$('#n').value.trim();if(!n)return;
-    const wd=+$('#w').value,x={...t,name:n,room:$('#r').value,every:+$('#e').value,wd};
-    if(wd!==t.wd)x.plan=x.due=nextWd(today(),wd);
-    $('#dlg').close();commit(['task',id,x])};
+  '<button class="main wide">Speichern</button><button type="button" class="wide" data-del="'+ids+'">Aufgabe löschen</button></form>');
+  $('#f').querySelectorAll('[data-er]').forEach(b=>b.onclick=()=>{const r=b.dataset.er;sel.has(r)?sel.delete(r):sel.add(r);b.setAttribute('aria-pressed',sel.has(r))});
+  $('#f').onsubmit=e=>{e.preventDefault();const n=$('#n').value.trim();if(!n)return;if(!sel.size)return say('Wähle mindestens einen Raum.');
+    const wd=+$('#w').value,base={name:n,every:+$('#e').value,wd};
+    if(wd!==t.wd)base.plan=base.due=nextWd(today(),wd);
+    const ops=ts.filter(x=>!sel.has(x.room)).map(x=>['task',x.id,null]);
+    for(const r of sel){const x=ts.find(y=>y.room===r)||{...t,id:uid(),room:r};ops.push(['task',x.id,{...x,...base}])}
+    $('#dlg').close();commit(...ops)};
 }
 function roomDialog(id){
   const r=room(id)||{id:uid(),name:'',icon:'haus'};let ic=r.icon;
@@ -459,13 +464,17 @@ const sure=b=>{if(b.dataset.sure)return true;b.dataset.sure=1;b.textContent='Wir
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.tab){tab=d.tab;open=null;render();top_()}
-  else if(d.done){const t=db.tasks[d.done],p=nextPlan(t);commit(['task',t.id,{...t,plan:p,due:p,last:today()}]);say('Erledigt. Wieder am '+nice(p)+'.',t)}
-  else if(d.move)moveDialog([d.move]);
+  else if(d.done){
+    const old=d.done.split(',').map(i=>db.tasks[i]).filter(Boolean);if(!old.length)return;
+    const next=old.map(t=>nextPlan(t));
+    commit(...old.map((t,i)=>['task',t.id,{...t,plan:next[i],due:next[i],last:today()}]));say('Erledigt. Wieder am '+nice(next[0])+'.',old);
+  }
+  else if(d.move)moveDialog(d.move.split(','));
   else if(d.day)moveDialog(list().filter(t=>t.due===d.day).map(t=>t.id));
   else if(d.to){const ids=$('#dlg').dataset.ids.split(',');$('#dlg').close();commit(...ids.map(i=>['task',i,{...db.tasks[i],due:d.to}]));say('Verschoben auf '+nice(d.to)+'.')}
   else if('close' in d)$('#dlg').close();
   else if(d.edit)editDialog(d.edit);
-  else if(d.del){if(sure(b)){$('#dlg').close();commit(['task',d.del,null])}}
+  else if(d.del){if(sure(b)){$('#dlg').close();commit(...d.del.split(',').map(i=>['task',i,null]))}}
   else if(d.room){open=d.room;render();top_()}
   else if('back' in d){open=null;render()}
   else if('roomedit' in d)roomDialog(d.roomedit);
