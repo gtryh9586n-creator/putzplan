@@ -269,7 +269,9 @@ async function load(){
   }
 }
 
-/* Kalender: nur „Putztag“, weil die Datei öffentlich ist */
+/* Kalender: Die Datei ist öffentlich, deshalb nur Aktivitäten, keine Räume */
+const icsText=v=>String(v).replace(/\\/g,'\\\\').replace(/\r?\n/g,' ').replace(/([,;])/g,'\\$1');
+function fold(line){let out='',n=0;for(const c of line){const b=new TextEncoder().encode(c).length;if(n+b>73){out+='\r\n ';n=1}out+=c;n+=b}return out}
 function occurrences(span){
   const out=[],d=today();
   for(const t of Object.values(db.tasks)){
@@ -280,10 +282,11 @@ function occurrences(span){
   return out;
 }
 function ics(){
-  const days=[...new Set(occurrences(182).map(o=>o.date))].sort();
+  const names={};for(const o of occurrences(182))(names[o.date]??=new Set()).add(o.t.name);
+  const days=Object.keys(names).sort();
   const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Waechter//Putzplan//DE','X-WR-CALNAME:Putzplan','REFRESH-INTERVAL;VALUE=DURATION:PT1H'];
   for(const d of days){const x=d.replace(/-/g,'');
-    L.push('BEGIN:VEVENT','UID:putz-'+d+'@waechter','DTSTAMP:'+x+'T000000Z','DTSTART;VALUE=DATE:'+x,'DTEND;VALUE=DATE:'+add(d,1).replace(/-/g,''),'SUMMARY:Putztag','TRANSP:TRANSPARENT','END:VEVENT')}
+    L.push('BEGIN:VEVENT','UID:putz-'+d+'@waechter','DTSTAMP:'+x+'T000000Z','DTSTART;VALUE=DATE:'+x,'DTEND;VALUE=DATE:'+add(d,1).replace(/-/g,''),fold('SUMMARY:'+icsText([...names[d]].join(', '))),'TRANSP:TRANSPARENT','END:VEVENT')}
   L.push('END:VCALENDAR');return L.join('\r\n')+'\r\n';
 }
 
