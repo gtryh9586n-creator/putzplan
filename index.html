@@ -535,6 +535,6 @@ document.addEventListener('click',e=>{
   else if(b.id==='setplace')setPlace();
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ready&&!wiz&&!pick&&!adding&&!$('#dlg').open)load()});
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})).catch(()=>{});
 render();connect();if(face())GESICHT.sofort(()=>{if(!TOKEN)faceOpen(true)});
 </script></body></html>
