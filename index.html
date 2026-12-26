@@ -57,6 +57,7 @@ input,select{font-size:16px;min-width:0;max-width:100%}
 <nav id="nav" hidden></nav>
 <div id="toast" role="status"><span class="grow" id="tmsg"></span><button id="undo">Rückgängig</button></div>
 <dialog id="dlg"></dialog>
+<script src="faceid.js"></script>
 <script>
 const WD=['So','Mo','Di','Mi','Do','Fr','Sa'],ORDER=[1,2,3,4,5,6,0];
 const IV=[[7,'jede Woche'],[14,'alle 2 Wochen'],[21,'alle 3 Wochen'],[28,'alle 4 Wochen'],[56,'alle 8 Wochen'],[84,'alle 3 Monate'],[182,'alle 6 Monate'],[364,'einmal im Jahr']];
@@ -202,6 +203,14 @@ async function unlock(pw){
   const l=JSON.parse(ls.get('putz-lock'));
   return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(l.iv)},await keyFrom(pw,bytes(l.salt)),bytes(l.ct)));
 }
+/* Face ID: der Token zusätzlich mit dem Passkey verschlüsselt */
+const face=()=>{try{const r=JSON.parse(ls.get('putz-face'));return ls.get('putz-lock')&&GESICHT.moeglich()&&GESICHT.gilt(r)?r:null}catch(e){return null}};
+async function faceSetup(){const t=TOKEN;if(!t)throw new Error('gesperrt');const r=await GESICHT.einrichten('Wächter Putzplan',new TextEncoder().encode(t));ls.set('putz-face',JSON.stringify(r))}
+async function faceOpen(quiet){
+  try{const t=new TextDecoder().decode(await GESICHT.oeffnen(face()));if(!TOKEN){TOKEN=t;start()}}
+  catch(e){const m=GESICHT.meldung(e);if(m&&!TOKEN&&!(quiet===true&&e.name==='NotAllowedError')){msg=m;connect()}}
+}
+const start=()=>{msg='';$('#view').innerHTML='<div class="card">Lade …</div>';load()};
 const empty=()=>({rooms:ROOMS.map(r=>({id:r[0],name:r[1],icon:r[2]})),tasks:{},off:[],garden:{place:null,water:{}}});
 let db=empty(),tab='heute',open=null,ready=false,undoTask=null,msg='',wiz=null,pick=null,adding=null;
 const room=id=>db.rooms.find(r=>r.id===id);
@@ -265,7 +274,7 @@ async function load(){
   }catch(e){
     const c=ls.get('putz-db');
     if(c&&!e.status){db=upgrade(JSON.parse(c));ready=true;render();say('Offline: Stand von zuletzt.')}
-    else{msg='Verbindung fehlgeschlagen. Prüfe den Token.';ready=false;TOKEN=null;if(e.status===401)ls.set('putz-lock','');connect()}
+    else{msg='Verbindung fehlgeschlagen. Prüfe den Token.';ready=false;TOKEN=null;GESICHT.weg();if(e.status===401){ls.set('putz-lock','');ls.set('putz-face','')}connect()}
   }
 }
 
@@ -358,7 +367,7 @@ raeume(){
 mehr(){
   return head('Benachrichtigungen')+'<p class="sub">Um 18 Uhr, wenn etwas fällig ist, und gegen 20 Uhr, wenn noch etwas offen ist.</p><button class="main wide" id="push">Push einschalten</button>'+
   head('Kalender')+'<p class="sub">Einmal abonnieren, dann stehen deine Putztage im Kalender. Verschiebungen kommen nach, sobald der Kalender sich aktualisiert.</p><a href="webcal://'+OWNER+'.github.io/putzplan/kalender.ics" style="color:#FF7B7F;display:inline-block;padding:12px 0">Kalender abonnieren</a>'+
-  head('Verbindung')+'<button class="wide" id="lock">Jetzt sperren</button><button class="wide" id="logout">Gerät abmelden</button>';
+  head('Sicherheit')+(GESICHT.moeglich()?'<button class="wide" id="faceset">'+(face()?'Face ID neu einrichten':'Face ID einrichten')+'</button>':'')+'<button class="wide" id="lock">Jetzt sperren</button><button class="wide" id="logout">Gerät abmelden</button>';
 }};
 const TABS=[['heute','Heute','M5 12l5 5 9-10'],['plan','Plan','M4 6h16v14H4zM4 10h16M8 3v5M16 3v5'],['aufgaben','Aufgaben','M9 6h11M9 12h11M9 18h11M4 6h.1M4 12h.1M4 18h.1'],['raeume','Räume',ICONS.haus],['mehr','Mehr','M5 12h.1M12 12h.1M19 12h.1']];
 function connect(){
@@ -366,7 +375,7 @@ function connect(){
   const lock=ls.get('putz-lock'),old=ls.get('putz-token');
   const user='<input name="username" autocomplete="username" value="Putzplan" readonly>';
   const pw=(id,label,ac)=>'<label>'+label+'<input id="'+id+'" type="password" autocomplete="'+ac+'" required></label>';
-  $('#view').innerHTML='<form id="login"><div class="card"><div>'+(lock?'Entsperre deinen Putzplan.':'Einmalige Einrichtung: Danach brauchst du nur noch dein Passwort.')+'<div class="sub" style="color:#F2B84B">'+msg+'</div></div></div><label>Benutzer'+user+'</label>'+
+  $('#view').innerHTML='<form id="login"><div class="card"><div>'+(lock?'Entsperre deinen Putzplan.':'Einmalige Einrichtung: Danach brauchst du nur noch dein Passwort.')+'<div class="sub" style="color:#F2B84B">'+msg+'</div></div></div>'+(lock&&face()?'<button type="button" class="main wide" id="faceopen">Mit Face ID öffnen</button>':'')+'<label>Benutzer'+user+'</label>'+
   (lock?pw('pw','Passwort','current-password'):(old?'':pw('token','GitHub-Token (nur dieses eine Mal)','off'))+pw('pw','Neues Passwort (mindestens 8 Zeichen)','new-password')+pw('pw2','Passwort wiederholen','new-password'))+
   '<button class="main wide">'+(lock?'Entsperren':'Speichern')+'</button>'+(lock?'<button type="button" class="wide" id="forget">Passwort vergessen</button>':'')+'</form>';
   $('#login').onsubmit=async e=>{
@@ -378,9 +387,10 @@ function connect(){
         TOKEN=old||$('#token').value.trim();await protect(TOKEN,p);
       }
     }catch(x){msg='Das Passwort stimmt nicht.';return connect()}
-    msg='';$('#view').innerHTML='<div class="card">Lade …</div>';load();
+    GESICHT.abbrechen();start();if(!face())GESICHT.anbieten(faceSetup);
   };
-  if(lock)$('#forget').onclick=()=>{ls.set('putz-lock','');msg='Lege ein neues Passwort fest. Dafür brauchst du den Token noch einmal.';connect()};
+  if($('#faceopen'))$('#faceopen').onclick=faceOpen;
+  if(lock)$('#forget').onclick=()=>{ls.set('putz-lock','');ls.set('putz-face','');msg='Lege ein neues Passwort fest. Dafür brauchst du den Token noch einmal.';connect()};
 }
 function render(){
   $('#date').textContent=new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});
@@ -517,13 +527,14 @@ document.addEventListener('click',e=>{
   else if('prev' in d){keepName();if(wiz.i)wiz.i--;else wiz=null;render()}
   else if('skip' in d){wiz.items.splice(wiz.i,1);if(wiz.i>=wiz.items.length)finish();else render()}
   else if(b.id==='push')enablePush();
-  else if(b.id==='logout'){ls.set('putz-lock','');ls.set('putz-db','');TOKEN=null;ready=false;msg='';connect()}
-  else if(b.id==='lock'){TOKEN=null;ready=false;msg='';connect()}
+  else if(b.id==='faceset')GESICHT.anbieten(faceSetup);
+  else if(b.id==='logout'){GESICHT.weg();ls.set('putz-lock','');ls.set('putz-face','');ls.set('putz-db','');TOKEN=null;ready=false;msg='';connect()}
+  else if(b.id==='lock'){GESICHT.weg();TOKEN=null;ready=false;msg='';connect()}
   else if(d.water){const g={...db.garden.water};g[d.water]={...g[d.water],last:today()};commit(['garden','water',g]);say('Gegossen.')}
   else if(d.plants){const g={...db.garden.water};g[d.plants]={...g[d.plants],on:!g[d.plants]?.on};commit(['garden','water',g])}
   else if(b.id==='setplace')setPlace();
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ready&&!wiz&&!pick&&!adding&&!$('#dlg').open)load()});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-render();connect();
+render();connect();if(face())GESICHT.sofort(()=>{if(!TOKEN)faceOpen(true)});
 </script></body></html>
