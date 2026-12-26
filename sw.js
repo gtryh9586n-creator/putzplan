@@ -1,12 +1,12 @@
 // Netz zuerst, ohne Netz die letzte Kopie. Nur die eigenen App-Dateien, nie die Daten.
-const C='putzplan-v2';
-self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(['./','index.html','faceid.js','schluessel.js','manifest.webmanifest','icon-180.png','icon-512.png'].map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));
-self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+const C='putzplan-v3';
+self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(['./','index.html','faceid.js','schluessel.js','manifest.webmanifest','icon-putzplan-180.png','icon-putzplan-512.png'].map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(l=>Promise.all(l.filter(k=>k.startsWith('putzplan-')&&k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==location.origin)return;
   e.respondWith(fetch(e.request.url,{cache:'no-cache'}).then(r=>{if(r.ok){const k=r.clone();caches.open(C).then(c=>c.put(e.request,k))}return r}).catch(()=>caches.match(e.request,{ignoreSearch:true})))});
 self.addEventListener('push',e=>{
   let d={};try{d=e.data.json()}catch(_){}
-  e.waitUntil(self.registration.showNotification(d.title||'Putzplan',{body:d.body||'Es gibt offene Aufgaben.',icon:'icon-180.png'}));
+  e.waitUntil(self.registration.showNotification(d.title||'Putzplan',{body:d.body||'Es gibt offene Aufgaben.',icon:'icon-putzplan-180.png'}));
 });
 self.addEventListener('notificationclick',e=>{
   e.notification.close();
