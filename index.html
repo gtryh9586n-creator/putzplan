@@ -415,13 +415,20 @@ function wizView(){
   '<label>Aufgabe<input id="wname" maxlength="60" value="'+esc(t.name)+'"></label>'+
   head('Wie oft?')+'<div class="chips">'+IV.map(i=>chip('every',i[0],i[1],t.every===i[0])).join('')+'</div>'+
   head('An welchem Tag?')+'<div class="chips">'+ORDER.map(w=>chip('wd',w,WD[w],t.wd===w)).join('')+'</div>'+
-  '<p class="sub">Erster Termin: '+nice(nextWd(today(),t.wd)).replace(/\.$/,'')+'. Später verschiebbar um bis zu '+limit(t.every)+' Tage.</p>'+
+  '<label>Erstes Mal am<input type="date" id="wstart" min="'+today()+'" value="'+(t.start||nextWd(today(),t.wd))+'"></label>'+
+  '<p class="sub">Ab diesem Datum läuft der Rhythmus. Später verschiebbar um bis zu '+limit(t.every)+' Tage.</p>'+
   '<div class="row"><button data-prev>'+(wiz.i?'Zurück':'Abbrechen')+'</button><button class="main" data-next>'+(wiz.i<n-1?'Weiter':'Speichern')+'</button></div>'+
   (n>1?'<button class="wide" data-skip>Brauche ich nicht</button>':'');
 }
+// ein gewähltes Datum bestimmt auch den Wochentag
+document.addEventListener('change',e=>{
+  if(e.target.id!=='wstart'||!wiz||!e.target.value)return;
+  const t=wiz.items[wiz.i];t.start=e.target.value<today()?today():e.target.value;t.wd=parse(t.start).getDay();e.target.value=t.start;
+  document.querySelectorAll('[data-wd]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.wd===t.wd));
+});
 function keepName(){const t=wiz.items[wiz.i],v=$('#wname')?.value.trim();if(v!=null)t.name=v}
 function finish(){
-  const ops=wiz.items.flatMap(({rooms,...t})=>(rooms||[t.room]).map(r=>{const d=nextWd(today(),t.wd),id=rooms?uid():t.id;return['task',id,{...t,id,room:r,plan:d,due:d,last:null}]}));
+  const ops=wiz.items.flatMap(({rooms,...t})=>(rooms||[t.room]).map(r=>{const{start,...rest}=t,d=start||nextWd(today(),t.wd),id=rooms?uid():t.id;return['task',id,{...rest,id,room:r,plan:d,due:d,last:null}]}));
   wiz=null;if(ops.length){commit(...ops);say(ops.length===1?'Gespeichert.':ops.length+' Aufgaben geplant.')}else render();
 }
 function advance(){
@@ -445,11 +452,14 @@ function editDialog(ids){
   '<label>Räume</label><div class="chips">'+db.rooms.map(r=>chip('er',r.id,esc(r.name),sel.has(r.id))).join('')+'</div>'+
   '<label>Wie oft<select id="e">'+IV.map(i=>'<option value="'+i[0]+'"'+(i[0]===t.every?' selected':'')+'>'+i[1]+'</option>').join('')+'</select></label>'+
   '<label>Fester Tag<select id="w">'+ORDER.map(w=>'<option value="'+w+'"'+(t.wd===w?' selected':'')+'>'+WD[w]+'</option>').join('')+'</select></label>'+
+  '<label>Nächstes Mal am<input type="date" id="u" required value="'+t.due+'"></label>'+
   '<button class="main wide">Speichern</button><button type="button" class="wide" data-del="'+ids+'">Aufgabe löschen</button></form>');
   $('#f').querySelectorAll('[data-er]').forEach(b=>b.onclick=()=>{const r=b.dataset.er;sel.has(r)?sel.delete(r):sel.add(r);b.setAttribute('aria-pressed',sel.has(r))});
   $('#f').onsubmit=e=>{e.preventDefault();const n=$('#n').value.trim();if(!n)return;if(!sel.size)return say('Wähle mindestens einen Raum.');
     const wd=+$('#w').value,base={name:n,every:+$('#e').value,wd};
-    if(wd!==t.wd)base.plan=base.due=nextWd(today(),wd);
+    const u=$('#u').value;
+    if(u&&u!==t.due){base.plan=base.due=u;base.wd=parse(u).getDay()}
+    else if(wd!==t.wd)base.plan=base.due=nextWd(today(),wd);
     const ops=ts.filter(x=>!sel.has(x.room)).map(x=>['task',x.id,null]);
     for(const r of sel){const x=ts.find(y=>y.room===r)||{...t,id:uid(),room:r};ops.push(['task',x.id,{...x,...base}])}
     $('#dlg').close();commit(...ops)};
@@ -502,7 +512,7 @@ document.addEventListener('click',e=>{
     items.length?startWizard(items):say('Wähle mindestens eine Aufgabe.');
   }
   else if(d.every){keepName();wiz.items[wiz.i].every=+d.every;render()}
-  else if(d.wd){keepName();wiz.items[wiz.i].wd=+d.wd;render()}
+  else if(d.wd){keepName();const t=wiz.items[wiz.i];t.wd=+d.wd;if(t.start)t.start=nextWd(t.start,t.wd);render()}
   else if('next' in d){keepName();wiz.items[wiz.i].name?advance():say('Gib der Aufgabe einen Namen.')}
   else if('prev' in d){keepName();if(wiz.i)wiz.i--;else wiz=null;render()}
   else if('skip' in d){wiz.items.splice(wiz.i,1);if(wiz.i>=wiz.items.length)finish();else render()}
