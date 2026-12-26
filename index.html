@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wächter Putzplan</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#111113"><meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="claude:search" content="Ein dunkler Putzplan mit roten Akzenten. Haushaltsaufgaben sind nach Räumen geordnet, haben feste Wochentage und lassen sich abhaken und verschieben.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111113;color:#F4F1EF;font:16px/1.45 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px 16px 110px}
+header{display:flex;gap:12px;align-items:center}
+h1{font-size:22px;margin:0}h2{font-size:15px;margin:24px 0 0}
+.sub{color:#A8A5A3;font-size:13px}
+.card{background:#1C1C20;border-radius:16px;padding:12px 16px;margin-top:12px;display:flex;gap:12px;align-items:center}
+.card.late{border:1px solid #F2B84B}.card.late .sub{color:#F2B84B}
+.hero{background:#A31621;display:block;padding:16px}.hero b{font-size:32px;display:block}
+.grow{flex:1;min-width:0}
+button,input,select{min-height:44px;border-radius:10px;font:600 15px system-ui,sans-serif;color:#F4F1EF}
+button{border:1px solid #38363B;background:transparent;padding:0 14px;cursor:pointer}
+button.main{background:#A31621;border:0;color:#fff}
+.check{width:44px;padding:0;flex:none;color:#E5484D;border:2px solid #E5484D}
+input,select{background:#111113;border:1px solid #38363B;padding:0 12px;width:100%;margin-top:4px;font-weight:400}
+input[type=checkbox]{width:22px;min-height:22px;accent-color:#E5484D;margin:0;flex:none}
+label{display:block;margin-top:12px;font-size:13px;color:#A8A5A3}
+label.card{color:#F4F1EF;font-size:16px}
+.wide{width:100%;margin-top:16px}.row{display:flex;gap:8px;margin-top:16px}.row>*{flex:1}
+nav{position:fixed;left:0;right:0;bottom:0;background:#1C1C20;border-top:1px solid #38363B;display:flex;justify-content:center;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+nav button{border:0;flex:1;max-width:130px;display:flex;flex-direction:column;align-items:center;font-size:12px;color:#A8A5A3;padding:4px}
+nav button[aria-current=page]{color:#FF7B7F}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+dialog{background:#1C1C20;color:#F4F1EF;border:1px solid #38363B;border-radius:16px;width:min(92vw,440px)}
+dialog::backdrop{background:#000a}
+#toast{position:fixed;left:16px;right:16px;bottom:96px;max-width:488px;margin:auto;background:#38363B;border-radius:10px;padding:6px 6px 6px 14px;display:none;align-items:center;gap:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.chips button{min-width:48px}
+.chips button[aria-pressed=true]{background:#A31621;border-color:#FF7B7F}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.tile{background:#1C1C20;border:0;border-radius:16px;padding:16px;text-align:left;display:flex;flex-direction:column;gap:6px;min-height:104px}
+.tile .i{width:32px;height:32px;color:#FF7B7F}.tile.late{border:1px solid #F2B84B}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+h2 .i{vertical-align:-6px;margin-right:6px;color:#FF7B7F}
+dialog{max-height:85vh}
+nav[hidden]{display:none}
+</style></head><body>
+<main>
+<header><svg width="44" height="44" viewBox="0 0 64 64" fill="none" stroke="#E5484D" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="Rhodesian Ridgeback"><path d="M14 60C18 46 18 36 20 28C22 16 30 10 39 11C44 12 46 16 48 20L59 25C62 26 62 32 58 34L47 36C44 40 40 42 38 46C37 52 40 56 42 60"/><path d="M28 17C22 20 21 31 25 38C31 36 35 27 34 18Z"/><circle cx="43" cy="22" r="1.4" fill="#E5484D"/></svg><div><h1>Putzplan</h1><div class="sub" id="date"></div></div></header>
+<div id="view"><div class="card">Lade deinen Plan …</div></div>
+</main>
+<nav id="nav" hidden></nav>
+<div id="toast" role="status"><span class="grow" id="tmsg"></span><button id="undo">Rückgängig</button></div>
+<dialog id="dlg"></dialog>
+<script>
+const WD=['So','Mo','Di','Mi','Do','Fr','Sa'],ORDER=[1,2,3,4,5,6,0];
+const IV=[[7,'jede Woche'],[14,'alle 2 Wochen'],[21,'alle 3 Wochen'],[28,'alle 4 Wochen'],[56,'alle 8 Wochen'],[84,'alle 3 Monate'],[182,'alle 6 Monate'],[364,'einmal im Jahr']];
+const ICONS={
+bett:'M3 19V6M3 15h18M21 19v-6a3 3 0 0 0-3-3h-7v5M7 12a1.5 1.5 0 1 0 0-.1',
+dusche:'M5 21V6a3 3 0 0 1 6 0M8 10h6a3 3 0 0 0-6 0zM9 14v.1M12 15v.1M15 14v.1M10 18v.1M14 18v.1',
+wanne:'M3 12h18v2a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM6 12V5a2 2 0 0 1 4 0M7 19l-1 2M17 19l1 2',
+kiste:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',
+buero:'M3 4h18v12H3zM8 20h8M12 16v4',
+sofa:'M5 11V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v4M3 11a2 2 0 0 1 4 0v3h10v-3a2 2 0 0 1 4 0v7H3zM6 18v2M18 18v2',
+kueche:'M5 10h14v7a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM3 10h18M9 7V4M15 7V4M12 7V5',
+wc:'M6 3h5v8M4 11h16a8 8 0 0 1-6 7l1 3H8l1-3a8 8 0 0 1-5-7',
+waschen:'M5 3h14v18H5zM5 8h14M8 5.5h.1M12 10a4 4 0 1 0 .1 0',
+flur:'M6 21V3h12v18M3 21h18M15 12v.1',
+treppe:'M3 20h5v-5h5v-5h5V5h3',
+kleider:'M12 8V7a2 2 0 1 0-2-2M12 8l9 7v3H3v-3z',
+auto:'M4 16v-4l2-6h12l2 6v4zM4 12h16M7 16v3M17 16v3',
+garten:'M12 21v-9M12 12C7 12 5 9 5 4c5 0 7 3 7 8M12 14c0-4 3-6 7-6 0 4-2 6-7 6',
+sonne:'M12 8a4 4 0 1 0 .1 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5',
+spiel:'M4 13h7v7H4zM13 13h7v7h-7zM8.500 4h7v7h-7z',
+sport:'M7 7v10M17 7v10M4 9v6M20 9v6M7 12h10',
+pfote:'M8 17c0-2 2-4 4-4s4 2 4 4-2 3-4 2c-2 1-4 0-4-2M6 10v.1M9 6v.1M15 6v.1M18 10v.1',
+haus:'M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6'};
+const ROOMS=[['schlaf','Schlafzimmer','bett'],['dusche','Dusche','dusche'],['bad','Badezimmer','wanne'],['abstell','Abstellkammer','kiste'],['buero','Büro','buero'],['wohn','Wohnzimmer','sofa'],['kueche','Küche','kueche']];
+// Vorschläge: [Schlüssel, Name, Tage, vorausgewählt]
+const S={saugen:['saugen','Saugen',7,0],wischen:['wischen','Boden wischen',14,0],staub:['staub','Staub wischen',14,0],fenster:['fenster','Fenster putzen',84,0],hand:['hand','Handtücher wechseln',7,0]};
+const on=(s,d)=>[s[0],s[1],d||s[2],1];
+const SUG={
+schlaf:[['bett','Bettzeug wechseln',14,1],on(S.saugen),S.staub,S.wischen,S.fenster,['matratze','Matratze wenden',182,0]],
+dusche:[['putzen','Dusche putzen',7,1],S.hand,S.wischen,['abfluss','Abfluss reinigen',28,0],S.fenster],
+bad:[['putzen','Badezimmer putzen',7,1],on(S.hand),S.wischen,['abfluss','Abfluss reinigen',28,0],S.fenster],
+abstell:[['wama','Waschmaschine reinigen',84,1],['raeumen','Aufräumen',84,0],S.saugen,S.wischen],
+buero:[on(S.saugen,14),on(S.staub),S.wischen,S.fenster],
+wohn:[on(S.saugen),on(S.staub),S.wischen,on(S.fenster),['polster','Sofa absaugen',56,0]],
+kueche:[['putzen','Küche putzen',7,1],['kuehl','Kühlschrank reinigen',28,1],['ofen','Backofen reinigen',84,1],['spuel','Spülmaschine reinigen',28,1],S.saugen,S.wischen,['muell','Mülleimer auswaschen',28,0],['kalk','Entkalken',56,0],S.fenster]};
+const sugs=room=>SUG[room]||[S.saugen,S.wischen,S.staub,S.fenster];
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const icon=d=>'<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';
+const ri=r=>icon(ICONS[r?.icon]||ICONS.haus);
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d,12)};
+const add=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return iso(d)};
+const today=()=>iso(new Date());
+const diff=(a,b)=>Math.round((parse(a)-parse(b))/864e5);
+const nice=s=>parse(s).toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'short'});
+const ivText=n=>(IV.find(i=>i[0]===n)||[0,'alle '+n+' Tage'])[1];
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const chip=(attr,val,label,sel)=>'<button type="button" data-'+attr+'="'+val+'" aria-pressed="'+!!sel+'">'+label+'</button>';
+
+/* Planung */
+const nextWd=(from,wd)=>add(from,(wd-parse(from).getDay()+7)%7);
+// so weit darf vor- oder nachgeschoben werden
+const limit=every=>every<=7?2:every<=14?3:every<=28?7:14;
+function moveRange(t){
+  const lim=limit(t.every),out=[];
+  for(let d=add(t.plan,-lim);diff(d,add(t.plan,lim))<=0;d=add(d,1))if(d>=today())out.push(d);
+  return out;
+}
+function nextPlan(t){
+  const a=add(t.plan,t.every-3),b=add(today(),Math.ceil(t.every/2));
+  return nextWd(a>b?a:b,t.wd);
+}
+
+/* Daten: privates GitHub-Repository */
+const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+const OWNER='gtryh9586n-creator';
+const cfg=()=>({data:OWNER+'/putzplan-daten',app:OWNER+'/putzplan',token:ls.get('putz-token')});
+const empty=()=>({rooms:ROOMS.map(r=>({id:r[0],name:r[1],icon:r[2]})),tasks:{},off:[]});
+let db=empty(),tab='heute',open=null,ready=false,undoTask=null,msg='',wiz=null,pick=null;
+const room=id=>db.rooms.find(r=>r.id===id);
+function apply(d,[type,key,val]){
+  if(type==='task')val?d.tasks[key]=val:delete d.tasks[key];
+  if(type==='room'){const i=d.rooms.findIndex(r=>r.id===key);
+    if(!val){if(i>=0)d.rooms.splice(i,1)}else if(i>=0)d.rooms[i]=val;else d.rooms.push(val)}
+  if(type==='off'){d.off=d.off.filter(x=>x!==key);if(val)d.off.push(key)}
+}
+const toB64=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+const fromB64=t=>new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+async function gh(repo,file,body){
+  const r=await fetch('https://api.github.com/repos/'+repo+'/contents/'+file,{method:body?'PUT':'GET',cache:'no-store',
+    headers:{Authorization:'Bearer '+cfg().token,Accept:'application/vnd.github+json'},body:body&&JSON.stringify(body)});
+  if(r.status===404&&!body)return null;
+  if(!r.ok)throw Object.assign(new Error('GitHub '+r.status),{status:r.status});
+  return r.json();
+}
+// schreibt nur bei echter Änderung, bei Konflikt neu versuchen
+async function update(repo,file,make){
+  for(let i=0;;i++){
+    const f=await gh(repo,file),old=f?fromB64(f.content):null,next=make(old);
+    if(next===old)return;
+    try{return await gh(repo,file,{message:'Update '+file,content:toB64(next),sha:f?.sha})}
+    catch(e){if(i>2||![409,422].includes(e.status))throw e}
+  }
+}
+const pending=()=>JSON.parse(ls.get('putz-ops')||'[]');
+let queue=Promise.resolve();
+function sync(){
+  const job=queue.then(async()=>{
+    const ops=pending();
+    if(ops.length){
+      await update(cfg().data,'data.json',old=>{const d=old?JSON.parse(old):empty();ops.forEach(o=>apply(d,o));return JSON.stringify(d,null,1)});
+      ls.set('putz-ops',JSON.stringify(pending().slice(ops.length)));
+    }
+    if(ls.get('putz-cal')){
+      await update(cfg().app,'kalender.ics',()=>ics());
+      ls.set('putz-cal','');
+    }
+  });
+  queue=job.catch(()=>{});return job;
+}
+function commit(...ops){
+  ops.forEach(o=>apply(db,o));
+  ls.set('putz-ops',JSON.stringify(pending().concat(ops)));ls.set('putz-db',JSON.stringify(db));ls.set('putz-cal','1');
+  render();
+  sync().catch(()=>say('Noch nicht gespeichert. Ich versuche es später nochmal.'));
+}
+async function load(){
+  try{
+    await sync().catch(e=>{if(!e.status)throw e});
+    if(!(await gh(cfg().data,'notify.py')))throw Object.assign(new Error(),{status:404});
+    const f=await gh(cfg().data,'data.json');
+    db=f?JSON.parse(fromB64(f.content)):empty();
+    pending().forEach(o=>apply(db,o));
+    ls.set('putz-db',JSON.stringify(db));ready=true;msg='';render();
+    ls.set('putz-cal','1');sync().catch(()=>say('Der Kalender konnte nicht aktualisiert werden. Prüfe, ob der Token auch für „putzplan“ gilt.'));
+  }catch(e){
+    const c=ls.get('putz-db');
+    if(c&&!e.status){db=JSON.parse(c);ready=true;render();say('Offline: Stand von zuletzt.')}
+    else{msg='Verbindung fehlgeschlagen. Prüfe den Token.';ready=false;connect()}
+  }
+}
+
+/* Kalender: nur „Putztag“, weil die Datei öffentlich ist */
+function occurrences(span){
+  const out=[],d=today();
+  for(const t of Object.values(db.tasks)){
+    out.push({date:t.due<d?d:t.due,t});
+    for(let x=add(t.plan,t.every);diff(x,d)<span;x=add(x,t.every))if(x>d&&x>t.due)out.push({date:x,t});
+  }
+  return out;
+}
+function ics(){
+  const days=[...new Set(occurrences(182).map(o=>o.date))].sort();
+  const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Waechter//Putzplan//DE','X-WR-CALNAME:Putzplan','REFRESH-INTERVAL;VALUE=DURATION:PT1H'];
+  for(const d of days){const x=d.replace(/-/g,'');
+    L.push('BEGIN:VEVENT','UID:putz-'+d+'@waechter','DTSTAMP:'+x+'T000000Z','DTSTART;VALUE=DATE:'+x,'DTEND;VALUE=DATE:'+add(d,1).replace(/-/g,''),'SUMMARY:Putztag','TRANSP:TRANSPARENT','END:VEVENT')}
+  L.push('END:VCALENDAR');return L.join('\r\n')+'\r\n';
+}
+
+/* Push */
+async function enablePush(){
+  try{
+    if(!('PushManager' in window))return say('Erst zum Home-Bildschirm hinzufügen und von dort öffnen.');
+    if(await Notification.requestPermission()!=='granted')return say('Mitteilungen sind nicht erlaubt.');
+    const v=await gh(cfg().data,'vapid.json');if(!v)return say('Der Schlüssel fehlt noch. Die Action im Daten-Repository muss zuerst laufen.');
+    const reg=await navigator.serviceWorker.ready;
+    const key=Uint8Array.from(atob(JSON.parse(fromB64(v.content)).publicKey.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+    const sub=(await reg.pushManager.getSubscription())||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+    const j=sub.toJSON();
+    await update(cfg().data,'push.json',old=>{const d=old?JSON.parse(old):{subs:[]};d.subs=d.subs.filter(x=>x.endpoint!==j.endpoint).concat(j);return JSON.stringify(d)});
+    say('Push ist auf diesem Gerät eingeschaltet.');
+  }catch(e){say('Push einschalten hat nicht geklappt.')}
+}
+
+/* Ansichten */
+let tt;
+function say(text,undo){
+  $('#tmsg').textContent=text;$('#undo').hidden=!undo;undoTask=undo||null;
+  $('#toast').style.display='flex';clearTimeout(tt);tt=setTimeout(()=>$('#toast').style.display='none',6000);
+}
+$('#undo').onclick=()=>{if(undoTask)commit(['task',undoTask.id,undoTask]);$('#toast').style.display='none'};
+const list=()=>Object.values(db.tasks).sort((a,b)=>a.due.localeCompare(b.due)||a.room.localeCompare(b.room));
+function card(t){
+  const late=diff(today(),t.due),r=room(t.room);
+  const when=late>0?late+(late===1?' Tag':' Tage')+' überfällig':late===0?'Heute':nice(t.due);
+  return '<div class="card'+(late>0?' late':'')+'"><button class="check" data-done="'+t.id+'" aria-label="'+esc(t.name)+' erledigt">'+icon('M5 12l5 5 9-10')+'</button>'+
+  '<div class="grow"><b>'+esc(t.name)+'</b><div class="sub">'+esc(r?.name)+' · '+when+(t.due!==t.plan?' (verschoben)':'')+'</div>'+
+  '<div class="acts"><button data-move="'+t.id+'">Verschieben</button><button data-edit="'+t.id+'">Ändern</button></div></div></div>';
+}
+const head=text=>'<h2>'+text+'</h2>';
+const views={
+heute(){
+  const d=today(),all=list(),late=all.filter(t=>t.due<d),now=all.filter(t=>t.due===d),soon=all.filter(t=>t.due>d&&diff(t.due,d)<=7),n=late.length+now.length;
+  if(!all.length)return '<div class="card hero"><b>Los gehts</b>Wähle aus, was du regelmäßig machst.</div><button class="main wide" id="setup">Plan einrichten</button>';
+  return '<div class="card hero"><b>'+n+'</b>'+(n?(n===1?'Aufgabe ist jetzt dran':'Aufgaben sind jetzt dran'):'Alles erledigt für heute')+'</div>'+
+  (late.length?head('Noch nicht abgehakt')+late.map(card).join(''):'')+(now.length?head('Heute')+now.map(card).join(''):'')+
+  (soon.length?head('Nächste 7 Tage')+soon.map(card).join(''):'');
+},
+plan(){
+  const days={};for(const o of occurrences(56))(days[o.date]??=[]).push(o.t);
+  return Object.keys(days).sort().map(d=>{
+    const movable=days[d].some(t=>t.due===d);
+    return head(nice(d))+'<div class="card"><div class="grow">'+days[d].map(t=>esc(t.name)+' <span class="sub">'+esc(room(t.room)?.name)+'</span>').join('<br>')+'</div>'+(movable?'<button data-day="'+d+'">Verschieben</button>':'')+'</div>'}).join('')||'<div class="card">Noch nichts geplant.</div>';
+},
+raeume(){
+  const r=open&&room(open);
+  if(!r)return '<div class="grid">'+db.rooms.map(r=>{
+    const ts=list().filter(t=>t.room===r.id),late=ts.some(t=>t.due<today());
+    return '<button class="tile'+(late?' late':'')+'" data-room="'+r.id+'">'+ri(r)+'<b>'+esc(r.name)+'</b><span class="sub">'+(ts.length?ts.length+(ts.length===1?' Aufgabe':' Aufgaben'):'noch leer')+'</span></button>'}).join('')+'</div><button class="main wide" data-roomedit="">Neuer Raum</button>';
+  const ts=list().filter(t=>t.room===r.id),have=new Set(ts.map(t=>t.name));
+  const open_=sugs(r.id).filter(s=>!have.has(s[1])&&!db.off.includes(r.id+':'+s[0])),gone=sugs(r.id).filter(s=>db.off.includes(r.id+':'+s[0]));
+  return '<div class="row"><button data-back>Alle Räume</button><button data-roomedit="'+r.id+'">Raum ändern</button></div>'+head(ri(r)+esc(r.name))+ts.map(card).join('')+
+  '<button class="main wide" data-new="'+r.id+'">Eigene Aufgabe</button>'+
+  (open_.length?head('Vorschläge')+open_.map(s=>'<div class="card"><div class="grow"><b>'+s[1]+'</b><div class="sub">Empfohlen: '+ivText(s[2])+'</div><div class="acts"><button data-sug="'+s[0]+'">Hinzufügen</button><button data-off="'+r.id+':'+s[0]+'">Brauche ich nicht</button></div></div></div>').join(''):'')+
+  (gone.length?head('Ausgeblendet')+'<div class="chips">'+gone.map(s=>'<button data-on="'+r.id+':'+s[0]+'">'+s[1]+' zurückholen</button>').join('')+'</div>':'');
+},
+mehr(){
+  return head('Benachrichtigungen')+'<p class="sub">Um 18 Uhr, wenn etwas fällig ist, und gegen 20 Uhr, wenn noch etwas offen ist.</p><button class="main wide" id="push">Push einschalten</button>'+
+  head('Kalender')+'<p class="sub">Einmal abonnieren, dann stehen deine Putztage im Kalender. Verschiebungen kommen nach, sobald der Kalender sich aktualisiert.</p><a href="webcal://'+OWNER+'.github.io/putzplan/kalender.ics" style="color:#FF7B7F;display:inline-block;padding:12px 0">Kalender abonnieren</a>'+
+  head('Verbindung')+'<button class="wide" id="logout">Token von diesem Gerät entfernen</button>';
+}};
+const TABS=[['heute','Heute','M5 12l5 5 9-10'],['plan','Plan','M4 6h16v14H4zM4 10h16M8 3v5M16 3v5'],['raeume','Räume',ICONS.haus],['mehr','Mehr','M5 12h.1M12 12h.1M19 12h.1']];
+function connect(){
+  $('#nav').hidden=true;
+  $('#view').innerHTML='<div class="card"><div>Gib einmalig deinen GitHub-Zugriffsschlüssel ein.<div class="sub" style="color:#F2B84B">'+msg+'</div></div></div><label>Token<input id="token" type="password" autocomplete="off"></label><button class="main wide" id="connect">Verbinden</button>';
+}
+function render(){
+  $('#date').textContent=new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});
+  if(!ready)return;
+  if(wiz){$('#nav').hidden=true;$('#view').innerHTML=wizView();return}
+  if(pick){$('#nav').hidden=true;$('#view').innerHTML=pickView();return}
+  $('#view').innerHTML=views[tab]();$('#nav').hidden=false;
+  $('#nav').innerHTML=TABS.map(t=>'<button data-tab="'+t[0]+'"'+(tab===t[0]?' aria-current="page"':'')+'>'+icon(t[2])+t[1]+'</button>').join('');
+}
+
+/* Einrichten: erst auswählen, dann nacheinander Rhythmus und Tag */
+function pickView(){
+  return '<div class="card"><div>Was machst du regelmäßig? Tippe an oder ab.</div></div>'+db.rooms.map(r=>head(ri(r)+esc(r.name))+'<div class="chips">'+
+    sugs(r.id).filter(s=>!db.off.includes(r.id+':'+s[0])).map(s=>chip('pick',r.id+':'+s[0],s[1],pick.has(r.id+':'+s[0]))).join('')+'</div>').join('')+
+    '<div class="row"><button data-cancel>Abbrechen</button><button class="main" id="picked">Weiter</button></div>';
+}
+const item=(r,s)=>({id:uid(),room:r,name:s[1],every:s[2],wd:null});
+function startWizard(items){pick=null;wiz={items,i:0,lastWd:3};render();scrollTo(0,0)}
+function wizView(){
+  const t=wiz.items[wiz.i],r=room(t.room),n=wiz.items.length;if(t.wd==null)t.wd=wiz.lastWd;
+  return (n>1?'<div class="sub" style="margin-top:12px">'+(wiz.i+1)+' von '+n+'</div>':'')+head(ri(r)+esc(r.name))+
+  '<label>Aufgabe<input id="wname" maxlength="60" value="'+esc(t.name)+'"></label>'+
+  head('Wie oft?')+'<div class="chips">'+IV.map(i=>chip('every',i[0],i[1],t.every===i[0])).join('')+'</div>'+
+  head('An welchem Tag?')+'<div class="chips">'+ORDER.map(w=>chip('wd',w,WD[w],t.wd===w)).join('')+'</div>'+
+  '<p class="sub">Erster Termin: '+nice(nextWd(today(),t.wd)).replace(/\.$/,'')+'. Später verschiebbar um bis zu '+limit(t.every)+' Tage.</p>'+
+  '<div class="row"><button data-prev>'+(wiz.i?'Zurück':'Abbrechen')+'</button><button class="main" data-next>'+(wiz.i<n-1?'Weiter':'Speichern')+'</button></div>'+
+  (n>1?'<button class="wide" data-skip>Brauche ich nicht</button>':'');
+}
+function keepName(){const t=wiz.items[wiz.i],v=$('#wname')?.value.trim();if(v!=null)t.name=v}
+function finish(){
+  const ops=wiz.items.map(t=>{const d=nextWd(today(),t.wd);return['task',t.id,{...t,plan:d,due:d,last:null}]});
+  wiz=null;if(ops.length){commit(...ops);say(ops.length===1?'Gespeichert.':ops.length+' Aufgaben geplant.')}else render();
+}
+function advance(){
+  wiz.lastWd=wiz.items[wiz.i]?.wd??wiz.lastWd;
+  if(wiz.i>=wiz.items.length-1)return finish();
+  wiz.i++;render();scrollTo(0,0);
+}
+
+/* Dialoge */
+function dialog(html){const d=$('#dlg');d.innerHTML=html+'<button type="button" class="wide" data-close>Abbrechen</button>';d.showModal();return d}
+function moveDialog(ids){
+  const ts=ids.map(i=>db.tasks[i]);
+  // bei mehreren Aufgaben nur Tage, die für alle erlaubt sind
+  const days=ts.map(moveRange).reduce((a,b)=>a.filter(d=>b.includes(d))).filter(d=>ts.some(t=>t.due!==d));
+  dialog('<h2 style="margin:0">'+(ts.length>1?'Ganzen Tag verschieben':esc(ts[0].name))+'</h2><p class="sub">Geplant: '+nice(ts[0].due)+'</p>'+
+    (days.length?'<div class="chips">'+days.map(d=>chip('to',d,nice(d))).join('')+'</div>':'<p>Weiter lässt sich das nicht verschieben. Jetzt ist es dran.</p>')).dataset.ids=ids.join();
+}
+function editDialog(id){
+  const t=db.tasks[id];
+  dialog('<form id="f"><h2 style="margin:0">Aufgabe ändern</h2><label>Name<input id="n" required maxlength="60" value="'+esc(t.name)+'"></label>'+
+  '<label>Raum<select id="r">'+db.rooms.map(r=>'<option value="'+r.id+'"'+(r.id===t.room?' selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select></label>'+
+  '<label>Wie oft<select id="e">'+IV.map(i=>'<option value="'+i[0]+'"'+(i[0]===t.every?' selected':'')+'>'+i[1]+'</option>').join('')+'</select></label>'+
+  '<label>Fester Tag<select id="w">'+ORDER.map(w=>'<option value="'+w+'"'+(t.wd===w?' selected':'')+'>'+WD[w]+'</option>').join('')+'</select></label>'+
+  '<button class="main wide">Speichern</button><button type="button" class="wide" data-del="'+id+'">Aufgabe löschen</button></form>');
+  $('#f').onsubmit=e=>{e.preventDefault();const n=$('#n').value.trim();if(!n)return;
+    const wd=+$('#w').value,x={...t,name:n,room:$('#r').value,every:+$('#e').value,wd};
+    if(wd!==t.wd)x.plan=x.due=nextWd(today(),wd);
+    $('#dlg').close();commit(['task',id,x])};
+}
+function roomDialog(id){
+  const r=room(id)||{id:uid(),name:'',icon:'haus'};let ic=r.icon;
+  dialog('<form id="f"><h2 style="margin:0">'+(id?'Raum ändern':'Neuer Raum')+'</h2><label>Name<input id="n" required maxlength="30" value="'+esc(r.name)+'"></label><label>Icon</label><div class="chips">'+
+    Object.keys(ICONS).map(k=>'<button type="button" data-icon="'+k+'" aria-label="'+k+'" aria-pressed="'+(k===ic)+'">'+icon(ICONS[k])+'</button>').join('')+'</div><button class="main wide">Speichern</button>'+
+    (id?'<button type="button" class="wide" data-delroom="'+id+'">Raum samt Aufgaben löschen</button>':'')+'</form>');
+  $('#f').querySelectorAll('[data-icon]').forEach(b=>b.onclick=()=>{ic=b.dataset.icon;$('#f').querySelectorAll('[data-icon]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+  $('#f').onsubmit=e=>{e.preventDefault();const n=$('#n').value.trim();if(!n)return;$('#dlg').close();if(!id){tab='raeume';open=r.id}commit(['room',r.id,{id:r.id,name:n,icon:ic}])};
+}
+const sure=b=>{if(b.dataset.sure)return true;b.dataset.sure=1;b.textContent='Wirklich löschen? Nochmal tippen';return false};
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.tab){tab=d.tab;open=null;render();scrollTo(0,0)}
+  else if(d.done){const t=db.tasks[d.done],p=nextPlan(t);commit(['task',t.id,{...t,plan:p,due:p,last:today()}]);say('Erledigt. Wieder am '+nice(p)+'.',t)}
+  else if(d.move)moveDialog([d.move]);
+  else if(d.day)moveDialog(list().filter(t=>t.due===d.day).map(t=>t.id));
+  else if(d.to){const ids=$('#dlg').dataset.ids.split(',');$('#dlg').close();commit(...ids.map(i=>['task',i,{...db.tasks[i],due:d.to}]));say('Verschoben auf '+nice(d.to)+'.')}
+  else if('close' in d)$('#dlg').close();
+  else if(d.edit)editDialog(d.edit);
+  else if(d.del){if(sure(b)){$('#dlg').close();commit(['task',d.del,null])}}
+  else if(d.room){open=d.room;render();scrollTo(0,0)}
+  else if('back' in d){open=null;render()}
+  else if('roomedit' in d)roomDialog(d.roomedit);
+  else if(d.delroom){if(sure(b)){$('#dlg').close();open=null;commit(...list().filter(t=>t.room===d.delroom).map(t=>['task',t.id,null]),['room',d.delroom,null])}}
+  else if(d.sug)startWizard([item(open,sugs(open).find(s=>s[0]===d.sug))]);
+  else if(d.new)startWizard([item(d.new,['','',14])]);
+  else if(d.off)commit(['off',d.off,true]);
+  else if(d.on)commit(['off',d.on,false]);
+  else if(b.id==='setup'){pick=new Set(db.rooms.flatMap(r=>sugs(r.id).filter(s=>s[3]).map(s=>r.id+':'+s[0])));render()}
+  else if(d.pick){pick.has(d.pick)?pick.delete(d.pick):pick.add(d.pick);b.setAttribute('aria-pressed',pick.has(d.pick))}
+  else if('cancel' in d){pick=null;render()}
+  else if(b.id==='picked'){
+    const items=db.rooms.flatMap(r=>sugs(r.id).filter(s=>pick.has(r.id+':'+s[0])&&!db.off.includes(r.id+':'+s[0])).map(s=>item(r.id,s)));
+    items.length?startWizard(items):say('Wähle mindestens eine Aufgabe.');
+  }
+  else if(d.every){keepName();wiz.items[wiz.i].every=+d.every;render()}
+  else if(d.wd){keepName();wiz.items[wiz.i].wd=+d.wd;render()}
+  else if('next' in d){keepName();wiz.items[wiz.i].name?advance():say('Gib der Aufgabe einen Namen.')}
+  else if('prev' in d){keepName();if(wiz.i)wiz.i--;else wiz=null;render()}
+  else if('skip' in d){wiz.items.splice(wiz.i,1);if(wiz.i>=wiz.items.length)finish();else render()}
+  else if(b.id==='connect'){ls.set('putz-token',$('#token').value.trim());$('#view').innerHTML='<div class="card">Lade …</div>';load()}
+  else if(b.id==='push')enablePush();
+  else if(b.id==='logout'){ls.set('putz-token','');ls.set('putz-db','');ready=false;msg='';connect()}
+});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ready&&!wiz&&!pick&&!$('#dlg').open)load()});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+render();cfg().token?load():connect();
+</script></body></html>
