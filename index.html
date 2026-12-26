@@ -71,7 +71,7 @@ spiel:'M4 13h7v7H4zM13 13h7v7h-7zM8.500 4h7v7h-7z',
 sport:'M7 7v10M17 7v10M4 9v6M20 9v6M7 12h10',
 pfote:'M8 17c0-2 2-4 4-4s4 2 4 4-2 3-4 2c-2 1-4 0-4-2M6 10v.1M9 6v.1M15 6v.1M18 10v.1',
 haus:'M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6'};
-const ROOMS=[['schlaf','Schlafzimmer','bett'],['dusche','Dusche','dusche'],['bad','Badezimmer','wanne'],['abstell','Abstellkammer','kiste'],['buero','Büro','buero'],['wohn','Wohnzimmer','sofa'],['kueche','Küche','kueche']];
+const ROOMS=[['schlaf','Schlafzimmer','bett'],['dusche','Dusche','dusche'],['bad','Badezimmer','wanne'],['abstell','Abstellkammer','kiste'],['buero','Büro','buero'],['wohn','Wohnzimmer','sofa'],['kueche','Küche','kueche'],['garten','Garten','garten']];
 // Vorschläge: [Schlüssel, Name, Tage, vorausgewählt]
 const S={saugen:['saugen','Saugen',7,0],wischen:['wischen','Boden wischen',14,0],staub:['staub','Staub wischen',14,0],fenster:['fenster','Fenster putzen',84,0],hand:['hand','Handtücher wechseln',7,0]};
 const on=(s,d)=>[s[0],s[1],d||s[2],1];
@@ -83,6 +83,7 @@ abstell:[['wama','Waschmaschine reinigen',84,1],['raeumen','Aufräumen',84,0],S.
 buero:[on(S.saugen,14),on(S.staub),S.wischen,S.fenster],
 wohn:[on(S.saugen),on(S.staub),S.wischen,on(S.fenster),['polster','Sofa absaugen',56,0]],
 kueche:[['putzen','Küche putzen',7,1],['kuehl','Kühlschrank reinigen',28,1],['ofen','Backofen reinigen',84,1],['spuel','Spülmaschine reinigen',28,1],S.saugen,S.wischen,['muell','Mülleimer auswaschen',28,0],['kalk','Entkalken',56,0],S.fenster]};
+SUG.garten=[['unkraut','Unkraut zupfen',7,1],['rasen','Rasen mähen',7,0],['schnitt','Sträucher schneiden',182,0],['duengen','Düngen',28,0]];
 const sugs=room=>SUG[room]||[S.saugen,S.wischen,S.staub,S.fenster];
 
 const $=s=>document.querySelector(s);
@@ -114,14 +115,89 @@ function nextPlan(t){
   return nextWd(a>b?a:b,t.wd);
 }
 
+/* Garten: Saison und Gießen nach Wetter (Faustregeln, gleiche Logik in notify.py) */
+let weather=null;
+function inSeason(){
+  const m=new Date().getMonth()+1;
+  if(m<3||m>10)return false;
+  if(!weather)return m>=4;
+  const t=weather.tmax.slice(1,11);return t.reduce((a,b)=>a+b,0)/t.length>=12;
+}
+const interval=(kind,t)=>kind==='topf'?(t>=24?1:t>=18?2:3):(t>=30?2:t>=24?3:t>=18?5:7);
+const PLANTS={topf:'Töpfe und Kübel',beet:'Beete'};
+function waterInfo(kind){
+  const w=db.garden.water[kind];
+  if(!w?.on)return null;
+  if(!inSeason())return{due:false,text:'Winterpause bis zum Frühjahr'};
+  if(!weather)return{due:false,text:db.garden.place?'Wetter wird geladen oder ist gerade nicht erreichbar':'Lege unten deinen Ort fest'};
+  const t=Math.round(weather.tmax[7]),rain=weather.rain[6]+weather.rain[7];
+  if(rain>=5)return{due:false,text:'Es hat geregnet oder regnet heute. Gießen kannst du dir sparen.'};
+  const n=interval(kind,t),left=w.last?n-diff(today(),w.last):0;
+  const rule=(n===1?'täglich':'alle '+n+' Tage')+' bei '+t+' °C'+(kind==='topf'&&t>=30?', morgens und abends prüfen':'');
+  return{due:left<=0,text:(left<=0?'Heute gießen':w.last===today()?'Heute erledigt':'Wieder in '+left+(left===1?' Tag':' Tagen'))+' · '+rule};
+}
+async function loadWeather(){
+  const p=db.garden.place;if(!p)return;
+  try{
+    const j=await(await fetch('https://api.open-meteo.com/v1/forecast?latitude='+p.lat+'&longitude='+p.lon+'&daily=temperature_2m_max,precipitation_sum&past_days=7&forecast_days=4&timezone=Europe%2FBerlin')).json();
+    weather={tmax:j.daily.temperature_2m_max,rain:j.daily.precipitation_sum};
+    revive();if(!wiz&&!pick&&!$('#dlg').open)render();
+  }catch(e){}
+}
+async function setPlace(){
+  const q=$('#place').value.trim();if(!q)return;
+  try{
+    const r=(await(await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=de&name='+encodeURIComponent(q))).json()).results?.[0];
+    if(!r)return say('Ort nicht gefunden.');
+    commit(['garden','place',{name:r.name,lat:r.latitude,lon:r.longitude}]);say('Wetter für '+r.name+'.');loadWeather();
+  }catch(e){say('Die Ortssuche ist gerade nicht erreichbar.')}
+}
+// nach der Winterpause beginnen Gartenaufgaben neu, statt als monatelang überfällig zu gelten
+function revive(){
+  if(!inSeason())return;
+  const ops=Object.values(db.tasks).filter(t=>t.room==='garten'&&diff(today(),t.due)>21).map(t=>{const d=nextWd(today(),t.wd);return['task',t.id,{...t,plan:d,due:d}]});
+  if(ops.length)commit(...ops);
+}
+const resting=t=>t.room==='garten'&&!inSeason();
+function gardenCards(onlyDue){
+  return Object.keys(PLANTS).map(k=>{const i=waterInfo(k);if(!i||(onlyDue&&!i.due))return'';
+    return'<div class="card">'+(i.due?'<button class="check" data-water="'+k+'" aria-label="'+PLANTS[k]+' gegossen">'+icon('M5 12l5 5 9-10')+'</button>':'')+'<div class="grow"><b>'+PLANTS[k]+' gießen</b><div class="sub">'+i.text+'</div></div></div>'}).join('');
+}
+function gardenSettings(){
+  return head('Blumen')+'<p class="sub">Was hast du gepflanzt?</p><div class="chips">'+Object.keys(PLANTS).map(k=>chip('plants',k,PLANTS[k],db.garden.water[k]?.on)).join('')+'</div>'+gardenCards(false)+
+  '<label>Ort für das Wetter<input id="place" value="'+esc(db.garden.place?.name)+'" placeholder="Stadt oder Gemeinde"></label><button class="wide" id="setplace">Ort speichern</button>';
+}
+// ergänzt den Garten in bereits gespeicherten Plänen
+function upgrade(d){
+  if(!d.garden){d.garden={place:null,water:{}};if(!d.rooms.some(r=>r.id==='garten'))d.rooms.push({id:'garten',name:'Garten',icon:'garten'})}
+  return d;
+}
+
 /* Daten: privates GitHub-Repository */
 const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 const OWNER='gtryh9586n-creator';
-const cfg=()=>({data:OWNER+'/putzplan-daten',app:OWNER+'/putzplan',token:ls.get('putz-token')});
-const empty=()=>({rooms:ROOMS.map(r=>({id:r[0],name:r[1],icon:r[2]})),tasks:{},off:[]});
+let TOKEN=null;
+const cfg=()=>({data:OWNER+'/putzplan-daten',app:OWNER+'/putzplan',token:TOKEN});
+const bytes=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0)),text=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
+async function keyFrom(pw,salt){
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function protect(token,pw){
+  const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},await keyFrom(pw,salt),new TextEncoder().encode(token));
+  ls.set('putz-lock',JSON.stringify({salt:text(salt),iv:text(iv),ct:text(ct)}));ls.set('putz-token','');
+}
+async function unlock(pw){
+  const l=JSON.parse(ls.get('putz-lock'));
+  return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(l.iv)},await keyFrom(pw,bytes(l.salt)),bytes(l.ct)));
+}
+const empty=()=>({rooms:ROOMS.map(r=>({id:r[0],name:r[1],icon:r[2]})),tasks:{},off:[],garden:{place:null,water:{}}});
 let db=empty(),tab='heute',open=null,ready=false,undoTask=null,msg='',wiz=null,pick=null;
 const room=id=>db.rooms.find(r=>r.id===id);
 function apply(d,[type,key,val]){
+  upgrade(d);
+  if(type==='garden')d.garden[key]=val;
   if(type==='task')val?d.tasks[key]=val:delete d.tasks[key];
   if(type==='room'){const i=d.rooms.findIndex(r=>r.id===key);
     if(!val){if(i>=0)d.rooms.splice(i,1)}else if(i>=0)d.rooms[i]=val;else d.rooms.push(val)}
@@ -172,14 +248,14 @@ async function load(){
     await sync().catch(e=>{if(!e.status)throw e});
     if(!(await gh(cfg().data,'notify.py')))throw Object.assign(new Error(),{status:404});
     const f=await gh(cfg().data,'data.json');
-    db=f?JSON.parse(fromB64(f.content)):empty();
+    db=upgrade(f?JSON.parse(fromB64(f.content)):empty());
     pending().forEach(o=>apply(db,o));
-    ls.set('putz-db',JSON.stringify(db));ready=true;msg='';render();
+    ls.set('putz-db',JSON.stringify(db));ready=true;msg='';render();loadWeather();
     ls.set('putz-cal','1');sync().catch(()=>say('Der Kalender konnte nicht aktualisiert werden. Prüfe, ob der Token auch für „putzplan“ gilt.'));
   }catch(e){
     const c=ls.get('putz-db');
-    if(c&&!e.status){db=JSON.parse(c);ready=true;render();say('Offline: Stand von zuletzt.')}
-    else{msg='Verbindung fehlgeschlagen. Prüfe den Token.';ready=false;connect()}
+    if(c&&!e.status){db=upgrade(JSON.parse(c));ready=true;render();say('Offline: Stand von zuletzt.')}
+    else{msg='Verbindung fehlgeschlagen. Prüfe den Token.';ready=false;TOKEN=null;if(e.status===401)ls.set('putz-lock','');connect()}
   }
 }
 
@@ -187,6 +263,7 @@ async function load(){
 function occurrences(span){
   const out=[],d=today();
   for(const t of Object.values(db.tasks)){
+    if(resting(t))continue;
     out.push({date:t.due<d?d:t.due,t});
     for(let x=add(t.plan,t.every);diff(x,d)<span;x=add(x,t.every))if(x>d&&x>t.due)out.push({date:x,t});
   }
@@ -233,10 +310,10 @@ function card(t){
 const head=text=>'<h2>'+text+'</h2>';
 const views={
 heute(){
-  const d=today(),all=list(),late=all.filter(t=>t.due<d),now=all.filter(t=>t.due===d),soon=all.filter(t=>t.due>d&&diff(t.due,d)<=7),n=late.length+now.length;
-  if(!all.length)return '<div class="card hero"><b>Los gehts</b>Wähle aus, was du regelmäßig machst.</div><button class="main wide" id="setup">Plan einrichten</button>';
+  const d=today(),all=list().filter(t=>!resting(t)),water=gardenCards(true),late=all.filter(t=>t.due<d),now=all.filter(t=>t.due===d),soon=all.filter(t=>t.due>d&&diff(t.due,d)<=7),n=late.length+now.length+(water.match(/data-water/g)||[]).length;
+  if(!list().length)return '<div class="card hero"><b>Los gehts</b>Wähle aus, was du regelmäßig machst.</div><button class="main wide" id="setup">Plan einrichten</button>';
   return '<div class="card hero"><b>'+n+'</b>'+(n?(n===1?'Aufgabe ist jetzt dran':'Aufgaben sind jetzt dran'):'Alles erledigt für heute')+'</div>'+
-  (late.length?head('Noch nicht abgehakt')+late.map(card).join(''):'')+(now.length?head('Heute')+now.map(card).join(''):'')+
+  (water?head('Garten')+water:'')+(late.length?head('Noch nicht abgehakt')+late.map(card).join(''):'')+(now.length?head('Heute')+now.map(card).join(''):'')+
   (soon.length?head('Nächste 7 Tage')+soon.map(card).join(''):'');
 },
 plan(){
@@ -250,9 +327,10 @@ raeume(){
   if(!r)return '<div class="grid">'+db.rooms.map(r=>{
     const ts=list().filter(t=>t.room===r.id),late=ts.some(t=>t.due<today());
     return '<button class="tile'+(late?' late':'')+'" data-room="'+r.id+'">'+ri(r)+'<b>'+esc(r.name)+'</b><span class="sub">'+(ts.length?ts.length+(ts.length===1?' Aufgabe':' Aufgaben'):'noch leer')+'</span></button>'}).join('')+'</div><button class="main wide" data-roomedit="">Neuer Raum</button>';
+  const garden=r.id==='garten'?gardenSettings()+(inSeason()?'':'<p class="sub">Winterpause: Gartenaufgaben ruhen bis zum Frühjahr.</p>'):'';
   const ts=list().filter(t=>t.room===r.id),have=new Set(ts.map(t=>t.name));
   const open_=sugs(r.id).filter(s=>!have.has(s[1])&&!db.off.includes(r.id+':'+s[0])),gone=sugs(r.id).filter(s=>db.off.includes(r.id+':'+s[0]));
-  return '<div class="row"><button data-back>Alle Räume</button><button data-roomedit="'+r.id+'">Raum ändern</button></div>'+head(ri(r)+esc(r.name))+ts.map(card).join('')+
+  return '<div class="row"><button data-back>Alle Räume</button><button data-roomedit="'+r.id+'">Raum ändern</button></div>'+head(ri(r)+esc(r.name))+garden+(r.id==='garten'&&!inSeason()?ts.map(t=>'<div class="card"><div class="grow"><b>'+esc(t.name)+'</b><div class="sub">'+ivText(t.every)+' · ruht</div></div><button data-edit="'+t.id+'">Ändern</button></div>').join(''):ts.map(card).join(''))+
   '<button class="main wide" data-new="'+r.id+'">Eigene Aufgabe</button>'+
   (open_.length?head('Vorschläge')+open_.map(s=>'<div class="card"><div class="grow"><b>'+s[1]+'</b><div class="sub">Empfohlen: '+ivText(s[2])+'</div><div class="acts"><button data-sug="'+s[0]+'">Hinzufügen</button><button data-off="'+r.id+':'+s[0]+'">Brauche ich nicht</button></div></div></div>').join(''):'')+
   (gone.length?head('Ausgeblendet')+'<div class="chips">'+gone.map(s=>'<button data-on="'+r.id+':'+s[0]+'">'+s[1]+' zurückholen</button>').join('')+'</div>':'');
@@ -260,12 +338,29 @@ raeume(){
 mehr(){
   return head('Benachrichtigungen')+'<p class="sub">Um 18 Uhr, wenn etwas fällig ist, und gegen 20 Uhr, wenn noch etwas offen ist.</p><button class="main wide" id="push">Push einschalten</button>'+
   head('Kalender')+'<p class="sub">Einmal abonnieren, dann stehen deine Putztage im Kalender. Verschiebungen kommen nach, sobald der Kalender sich aktualisiert.</p><a href="webcal://'+OWNER+'.github.io/putzplan/kalender.ics" style="color:#FF7B7F;display:inline-block;padding:12px 0">Kalender abonnieren</a>'+
-  head('Verbindung')+'<button class="wide" id="logout">Token von diesem Gerät entfernen</button>';
+  head('Verbindung')+'<button class="wide" id="lock">Jetzt sperren</button><button class="wide" id="logout">Gerät abmelden</button>';
 }};
 const TABS=[['heute','Heute','M5 12l5 5 9-10'],['plan','Plan','M4 6h16v14H4zM4 10h16M8 3v5M16 3v5'],['raeume','Räume',ICONS.haus],['mehr','Mehr','M5 12h.1M12 12h.1M19 12h.1']];
 function connect(){
   $('#nav').hidden=true;
-  $('#view').innerHTML='<div class="card"><div>Gib einmalig deinen GitHub-Zugriffsschlüssel ein.<div class="sub" style="color:#F2B84B">'+msg+'</div></div></div><label>Token<input id="token" type="password" autocomplete="off"></label><button class="main wide" id="connect">Verbinden</button>';
+  const lock=ls.get('putz-lock'),old=ls.get('putz-token');
+  const user='<input name="username" autocomplete="username" value="Putzplan" readonly>';
+  const pw=(id,label,ac)=>'<label>'+label+'<input id="'+id+'" type="password" autocomplete="'+ac+'" required></label>';
+  $('#view').innerHTML='<form id="login"><div class="card"><div>'+(lock?'Entsperre deinen Putzplan.':'Einmalige Einrichtung: Danach brauchst du nur noch dein Passwort.')+'<div class="sub" style="color:#F2B84B">'+msg+'</div></div></div><label>Benutzer'+user+'</label>'+
+  (lock?pw('pw','Passwort','current-password'):(old?'':pw('token','GitHub-Token (nur dieses eine Mal)','off'))+pw('pw','Neues Passwort (mindestens 8 Zeichen)','new-password')+pw('pw2','Passwort wiederholen','new-password'))+
+  '<button class="main wide">'+(lock?'Entsperren':'Speichern')+'</button>'+(lock?'<button type="button" class="wide" id="forget">Passwort vergessen</button>':'')+'</form>';
+  $('#login').onsubmit=async e=>{
+    e.preventDefault();const p=$('#pw').value;
+    try{
+      if(lock)TOKEN=await unlock(p);
+      else{
+        if(p.length<8||p!==$('#pw2').value){msg='Mindestens 8 Zeichen, und beide Eingaben müssen gleich sein.';return connect()}
+        TOKEN=old||$('#token').value.trim();await protect(TOKEN,p);
+      }
+    }catch(x){msg='Das Passwort stimmt nicht.';return connect()}
+    msg='';$('#view').innerHTML='<div class="card">Lade …</div>';load();
+  };
+  if(lock)$('#forget').onclick=()=>{ls.set('putz-lock','');msg='Lege ein neues Passwort fest. Dafür brauchst du den Token noch einmal.';connect()};
 }
 function render(){
   $('#date').textContent=new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});
@@ -366,11 +461,14 @@ document.addEventListener('click',e=>{
   else if('next' in d){keepName();wiz.items[wiz.i].name?advance():say('Gib der Aufgabe einen Namen.')}
   else if('prev' in d){keepName();if(wiz.i)wiz.i--;else wiz=null;render()}
   else if('skip' in d){wiz.items.splice(wiz.i,1);if(wiz.i>=wiz.items.length)finish();else render()}
-  else if(b.id==='connect'){ls.set('putz-token',$('#token').value.trim());$('#view').innerHTML='<div class="card">Lade …</div>';load()}
   else if(b.id==='push')enablePush();
-  else if(b.id==='logout'){ls.set('putz-token','');ls.set('putz-db','');ready=false;msg='';connect()}
+  else if(b.id==='logout'){ls.set('putz-lock','');ls.set('putz-db','');TOKEN=null;ready=false;msg='';connect()}
+  else if(b.id==='lock'){TOKEN=null;ready=false;msg='';connect()}
+  else if(d.water){const g={...db.garden.water};g[d.water]={...g[d.water],last:today()};commit(['garden','water',g]);say('Gegossen.')}
+  else if(d.plants){const g={...db.garden.water};g[d.plants]={...g[d.plants],on:!g[d.plants]?.on};commit(['garden','water',g])}
+  else if(b.id==='setplace')setPlace();
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ready&&!wiz&&!pick&&!$('#dlg').open)load()});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-render();cfg().token?load():connect();
+render();connect();
 </script></body></html>
