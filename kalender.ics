@@ -158,7 +158,7 @@ DTSTAMP:20270228T000000Z
 DTSTART;VALUE=DATE:20270228
 DTEND;VALUE=DATE:20270301
 SUMMARY:Kühlschrank reinigen\, Backofen reinigen\, Spülmaschine reinige
- n
+ n\, Mülleimer auswaschen
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -341,7 +341,7 @@ DTSTAMP:20270523T000000Z
 DTSTART;VALUE=DATE:20270523
 DTEND;VALUE=DATE:20270524
 SUMMARY:Kühlschrank reinigen\, Backofen reinigen\, Spülmaschine reinige
- n
+ n\, Mülleimer auswaschen
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
