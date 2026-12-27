@@ -76,9 +76,15 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 dialog{padding:20px;margin:auto auto calc(12px + env(safe-area-inset-bottom));width:min(calc(100vw - 24px),496px);max-width:none}
 dialog .wide{margin-top:10px}
 .chips:has([data-wd]){display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.chips [data-wd]{min-width:0;padding:0}
+header{flex:none;width:100%;max-width:520px;margin:auto;padding:12px 16px 8px;cursor:pointer}main{padding-top:4px}
+.set{background:#232328;border-radius:16px;margin-top:10px;padding:0 16px}
+.set summary{display:flex;align-items:center;gap:12px;min-height:60px;cursor:pointer;list-style:none}.set summary::-webkit-details-marker{display:none}
+.set summary b{display:block;font-weight:600}.set summary .sub{display:block}
+.set summary::after{content:"";width:9px;height:9px;border:solid #A8A5A3;border-width:0 2px 2px 0;transform:rotate(-45deg);margin:0 4px 0 auto;flex:none}.set[open] summary::after{transform:rotate(45deg)}
+.set[open]{padding-bottom:16px}.set .wide{margin-top:8px}
 </style></head><body>
-<main>
 <header><svg width="44" height="44" viewBox="0 0 64 64" fill="none" stroke="#E5484D" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="Rhodesian Ridgeback"><path d="M14 60C18 46 18 36 20 28C22 16 30 10 39 11C44 12 46 16 48 20L59 25C62 26 62 32 58 34L47 36C44 40 40 42 38 46C37 52 40 56 42 60"/><path d="M28 17C22 20 21 31 25 38C31 36 35 27 34 18Z"/><circle cx="43" cy="22" r="1.4" fill="#E5484D"/></svg><div><h1 id="title">Putzplan</h1><div class="sub" id="date"></div></div><button id="gear" data-tab="mehr" aria-label="Einstellungen"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM19 12a7 7 0 0 0-.1-1.300l2-1.500-2-3.400-2.300 1a7 7 0 0 0-2.200-1.300L14 3h-4l-.4 2.500a7 7 0 0 0-2.200 1.300l-2.300-1-2 3.400 2 1.500a7 7 0 0 0 0 2.600l-2 1.500 2 3.400 2.300-1a7 7 0 0 0 2.200 1.300L10 21h4l.4-2.500a7 7 0 0 0 2.200-1.300l2.300 1 2-3.400-2-1.500a7 7 0 0 0 .1-1.300z"/></svg></button></header>
+<main>
 <div id="view"><div class="card">Lade deinen Plan …</div></div>
 </main>
 <nav id="nav" hidden></nav>
@@ -415,10 +421,15 @@ raeume(){
   (gone.length?head('Ausgeblendet')+'<div class="chips">'+gone.map(s=>'<button data-on="'+r.id+':'+s[0]+'">'+s[1]+' zurückholen</button>').join('')+'</div>':'');
 },
 mehr(){
-  return head('Mitteilungen')+'<p class="sub">Um 18 Uhr, wenn etwas fällig ist, und gegen 20 Uhr, wenn noch etwas offen ist.</p><button class="wide" id="push">Push einschalten</button>'+
-  head('Kalender')+'<p class="sub">Einmal abonnieren, dann stehen deine Putztage im Kalender. Verschiebungen kommen nach, sobald der Kalender sich aktualisiert.</p><a href="webcal://'+OWNER+'.github.io/putzplan/kalender.ics" style="color:#FF7B7F;display:inline-block;padding:12px 0">Kalender abonnieren</a>'+
-  head('Sicherheit')+(GESICHT.moeglich()?'<button class="wide" id="faceset">'+(face()?'Face ID neu einrichten':'Face ID einrichten')+'</button>':'')+'<button class="wide" id="newtoken">GitHub-Token tauschen</button><button class="wide" id="lock">Jetzt sperren</button><button class="wide" id="logout">Gerät abmelden</button>';
+  return zeile('push','Mitteilungen','Erinnerung, wenn etwas fällig ist','<p class="sub">Um 18 Uhr, wenn etwas fällig ist, und gegen 20 Uhr, wenn noch etwas offen ist.</p><button class="wide" id="push">Push einschalten</button>')+
+  zeile('kal','Kalender','Putztage abonnieren','<p class="sub">Einmal abonnieren, dann stehen deine Putztage im Kalender. Verschiebungen kommen nach, sobald der Kalender sich aktualisiert.</p><a href="webcal://'+OWNER+'.github.io/putzplan/kalender.ics" style="color:#FF7B7F;display:inline-block;padding:12px 0">Kalender abonnieren</a>')+
+  zeile('sicher','Sicherheit',face()?'Face ID ist an':'Passwort, Schlüssel',(GESICHT.moeglich()?'<button class="wide" id="faceset">'+(face()?'Face ID neu einrichten':'Face ID einrichten')+'</button>':'')+'<button class="wide" id="lock">Jetzt sperren</button><p class="sub" style="margin-top:16px">Nur nötig, wenn dein GitHub-Schlüssel abläuft oder du das Gerät abgibst.</p><button class="wide" id="newtoken">GitHub-Token tauschen</button><button class="wide" id="logout">Gerät abmelden</button>');
 }};
+/* Einstellungen: eine Zeile je Thema, aufgeklappte bleiben beim Neuzeichnen offen. */
+const offenSet=new Set();
+const zeile=(k,titel,kurz,inhalt)=>'<details class="set" data-set="'+k+'"'+(offenSet.has(k)?' open':'')+'><summary><span><b>'+titel+'</b><span class="sub">'+kurz+'</span></span></summary>'+inhalt+'</details>';
+document.addEventListener('toggle',e=>{const k=e.target.dataset?.set;if(k)e.target.open?offenSet.add(k):offenSet.delete(k)},true);
+document.querySelector('header').addEventListener('click',e=>{if(!e.target.closest('button'))document.querySelector('main').scrollTo({top:0,behavior:'smooth'})});
 const TABS=[['heute','Heute','M5 12l5 5 9-10'],['plan','Plan','M4 6h16v14H4zM4 10h16M8 3v5M16 3v5'],['aufgaben','Aufgaben','M9 6h11M9 12h11M9 18h11M4 6h.1M4 12h.1M4 18h.1'],['raeume','Räume',ICONS.haus]];
 function connect(){
   $('#nav').hidden=true;$('#title').textContent='Putzplan';
@@ -587,6 +598,7 @@ document.addEventListener('click',e=>{
   else if('skip' in d){wiz.items.splice(wiz.i,1);if(wiz.i>=wiz.items.length)finish();else render()}
   else if(b.id==='push')enablePush();
   else if(b.id==='faceset')GESICHT.anbieten(faceSetup);
+  else if(b.id==='logout'&&!b.dataset.sicher){b.dataset.sicher=1;b.textContent='Wirklich abmelden?'}
   else if(b.id==='logout'){lockApp();ls.set('putz-lock','');ls.set('putz-neu','');ls.set('putz-face','');ls.set('putz-db','');msg='';connect()}
   else if(b.id==='lock'){lockApp();msg='';connect()}
   else if(b.id==='newtoken')SCHLUESSEL.tauschen(newToken());

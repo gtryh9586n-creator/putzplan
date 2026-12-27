@@ -1,5 +1,5 @@
 // Netz zuerst, ohne Netz die letzte Kopie. Nur die eigenen App-Dateien, nie die Daten.
-const C='putzplan-v3';
+const C='putzplan-v4';
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(['./','index.html','faceid.js','schluessel.js','manifest.webmanifest','icon-putzplan-180.png','icon-putzplan-512.png'].map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(l=>Promise.all(l.filter(k=>k.startsWith('putzplan-')&&k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==location.origin)return;
