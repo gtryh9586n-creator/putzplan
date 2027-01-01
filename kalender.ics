@@ -8,8 +8,7 @@ UID:putz-2027-01-01@waechter
 DTSTAMP:20270101T000000Z
 DTSTART;VALUE=DATE:20270101
 DTEND;VALUE=DATE:20270102
-SUMMARY:Saugen\, Boden wischen\, Dusche putzen\, Handtücher wechseln\, B
- adezimmer putzen
+SUMMARY:Saugen
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
